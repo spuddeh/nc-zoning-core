@@ -37,7 +37,7 @@ upload cannot come from CI. Do this once:
    extracts it into their Cyberpunk 2077 root.)
 3. **Read the file id and set it as a repository VARIABLE.** On the mod page open the **Files**
    tab > **API Info** (or the Manage Files edit menu) and copy the id - Nexus labels it
-   **"Group ID"** there, but it is what the upload action's `file_id` input wants. Set it as the
+   **"File ID"** there, the value the upload action's `file_id` input wants. Set it as the
    repository variable **`NEXUS_FILE_ID_NCZONINGCORE`** (Settings > Secrets and variables >
    Actions > **Variables**), and set `nexus_mod_id` in `release-manifest.json` to the mod page
    number.
