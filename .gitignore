@@ -23,3 +23,5 @@ CLAUDE.md
 # Temporary dev spikes/probes - not part of the shipped mod
 r6/scripts/NCZoningCore/NCZParseSpike.reds
 r6/scripts/NCZoningCore/NCZEventProbe.reds
+# Nexus AI disclosure section, pasted on the site
+nexus_ai_disclaimer.txt
