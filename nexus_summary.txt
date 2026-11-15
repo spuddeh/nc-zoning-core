@@ -1,0 +1,1 @@
+The NC Zoning Board registry, in game, for other mods to build on. A framework with no UI of its own: it fetches the interactive map of location mods at nczoning.net and serves it as a read-only API. Install it when another mod asks for it.
