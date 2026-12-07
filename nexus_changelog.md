@@ -3,7 +3,7 @@
 Public, user-facing changelog. Plain language, only what matters to the people installing this mod
 and to the mod authors building on it. The full technical detail lives in `@changelog.md`.
 
-### [Unreleased - v1.3.0]
+### v1.3.0
 
 - Changed: The Core now needs only RedFunctions 0.20.0 or newer for downloading, storing and
   reading the registry. RedHttpClient, RedData and RedFileSystem are no longer used: remove them

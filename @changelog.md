@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased] - 1.3.0
+## [1.3.0] - 2026-12-07
 
 Requires RedFunctions 0.20.0. No longer uses RedHttpClient, RedData or RedFileSystem.
 
