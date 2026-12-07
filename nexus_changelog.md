@@ -7,7 +7,8 @@ and to the mod authors building on it. The full technical detail lives in `@chan
 
 - Changed: The Core now needs only RedFunctions 0.20.0 or newer for downloading, storing and
   reading the registry. RedHttpClient, RedData and RedFileSystem are no longer used: remove them
-  if no other mod needs them.
+  if no other mod needs them. Keep RedFileSystem if you use the Location Tracker addon, which
+  saves your favourites, visits and ignores through it.
 - Changed: Downloading is off until you turn it on. Open
   red4ext\plugins\RedFunctions\RedFunctions.ini, set allowHttpConnections = true, add the line
   allowedHost = api.nczoning.net, and restart the game. Until then the Core uses the copy it
