@@ -1,17 +1,52 @@
 # Changelog
 
-## [Unreleased] - 1.2.0
+## [Unreleased] - 1.3.0
+
+Requires RedFunctions 0.20.0. No longer uses RedHttpClient, RedData or RedFileSystem.
+
+### Added
+
+- `NCZoning.Api1_3` (`Api1_3.reds`), a RedRequire version marker: one function,
+  `NCZoningApi1_3()`, returning "NC Zoning Board - Core". A consumer imports the module to require
+  Core 1.3, and RedRequire (bundled with RedFunctions 0.15.0+) names that version when a compile
+  fails against an older Core. It marks the whole public surface of 1.3.0; a later release that
+  adds API adds its own. Never removed. The `Api.reds` handshake comment now describes this
+  compile-time contract beside `Version()` / `ApiVersion()`. (T142)
+
+### Changed
+
+- **The fetch runs through RedFunctions.Http** in place of RedHttpClient (T195).
+  `HttpRequest.Get` + `HttpWatch`, which polls on the DelaySystem, so the answer arrives on the
+  game thread and the worker-thread bounce is gone. The call is kept on the fetcher, and
+  `OnSessionReady` starts a new watch on a call still pending, because a save load drops a
+  DelaySystem wait. **A request goes out only when RedFunctions.ini has
+  `allowHttpConnections = true` and `allowedHost = api.nczoning.net`; it is off by default.**
+  `DoFetch` checks `HttpClient.Refusal` first: with requests off the session serves the cache as
+  `offline_snapshot`, or reports no data with the reason `LoadCache` recorded, and does not
+  retry. `IsHttpAvailable()` now answers whether a request would be sent. The two status
+  sentences that named RedHttpClient now name RedFunctions.ini.
+- **The ETag is sent without a `W/` prefix.** Cloudflare marks the ETag weak on a compressed
+  response, and the registry answers `If-None-Match: W/"<tag>"` with a 200, never a 304.
+  `NCZ_StrongEtag` strips it before the header is set; the stored value is unchanged.
+- **JSON through RedFunctions.Json, storage through RedFunctions.Storage** (T196). `ModStorage`
+  opens `r6\storages\NCZoningCore\`, the same folder RedFileSystem used, so an existing cache and
+  `meta.json` load with no migration. `NCZLocation.FromJsonObject` is replaced by
+  `FromJsonList` / `FromJsonMap`; every field is still read by hand. `nexus_id` reads a number or
+  text as text, and `yaw` and the coordinates read a whole or fractional number, through
+  `JsonValue.Kind()`.
+- The German, Russian and French optional translations drop `NCZ.statusSnapshot` and
+  `NCZ.statusNoData`, which named RedHttpClient, so English shows until they are re-translated.
+
+Verified in Testing (game 2.5): requests off serves 365 cached locations (21 recent, 5 installed,
+the same numbers the 1.2.0 build logged); on with `meta.json` moved aside parses 365 from a 200 and
+writes `locations.json` and `meta.json`; on with the ETag gets 304.
+
+## [1.2.0] - 2026-08-09
+
 
 Requires nothing new. NC Zoning Board - District Guide 1.1.1 requires this version.
 
 ### Added
-
-- `NCZoning.Api1_2` (`Api1_2.reds`), a RedRequire version marker: one function,
-  `NCZoningApi1_2()`, returning "NC Zoning Board - Core". A consumer imports the module to require
-  Core 1.2, and RedRequire (bundled with RedFunctions 0.15.0+) names that version when a compile
-  fails against an older Core. Never removed; a later release that adds API adds its own marker.
-  The `Api.reds` handshake comment now describes this compile-time contract beside `Version()` /
-  `ApiVersion()`. (T142)
 
 - `LocalizeArea(district, subdistrict)` on `NCZoning.Api`, and `NCZDistrictMap.RecordIdsFor()`
   behind it. The registry publishes area names in English only, so a consumer rendering one raw

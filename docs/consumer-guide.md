@@ -12,9 +12,9 @@ authors, world coordinates, category, tags, and district/subdistrict.
 NCZoningCore itself needs, at runtime:
 
 - RED4ext 1.29.0+, redscript 0.5.31+, and Cyberpunk 2077 2.31
-- Codeware, RedData 0.9+, RedFileSystem 0.15+
+- Codeware, [RedFunctions](https://www.nexusmods.com/cyberpunk2077/mods/32312) 0.20.0+
 - [RedLogger](https://www.nexusmods.com/cyberpunk2077/mods/31920) 1.3.0+
-- RedHttpClient 0.7.1+, **optional** (see [When there is no network](#when-there-is-no-network))
+- Web requests turned on in RedFunctions.ini, **optional** (see [When there is no network](#when-there-is-no-network))
 
 **The 1.3.0 floor is set by the Redscript Configuration Framework, not by NCZoningCore.** RCF 2.1.0
 calls RedLogger functions that 1.1.0 and 1.2.0 do not have, behind a guard that can only test whether
@@ -34,7 +34,7 @@ signature ships once, inside the plugin, so callers cannot collide.
 `examples/RedscriptConsumer.reds` shows the wrapper shape.
 
 The Red\* dependencies are RED4ext plugins callable from redscript; each states RED4ext as its
-own requirement, and RedData is what provides the JSON handling (see
+own requirement, and RedFunctions provides the web requests, the JSON handling and the storage (see
 [References](#references)). NCZoningCore calls no CET (Cyber Engine Tweaks) API and ships no Lua,
 so **the framework does not require CET**. CET is required only by a consumer that is itself a CET
 Lua mod (see [Consuming from CET Lua](#consuming-from-cet-lua)).
@@ -60,12 +60,11 @@ Status you can query at any time:
 
 ## When there is no network
 
-RedHttpClient is a **soft dependency**. Every reference to it in the source, the `import`
-included, sits behind `@if(ModuleExists("RedHttpClient"))`, and redscript evaluates those
-conditions before name resolution. With the plugin absent, that code is not compiled, so
-NCZoningCore still builds and runs. It has no network layer.
+NCZoningCore downloads through RedFunctions.Http, which sends a request only when the player
+has set `allowHttpConnections = true` and `allowedHost = api.nczoning.net` in
+`red4ext\plugins\RedFunctions\RedFunctions.ini`. It is off by default.
 
-That produces a session state that never resolves. A user without RedHttpClient supplies
+That produces a session state that never resolves. A user with web requests off supplies
 `r6\storages\NCZoningCore\locations.json` by hand, and that file is all the data there will
 ever be. If they have not supplied it, there is no data and no fetch coming. Do not sit in a
 "waiting for data" state forever, and do not render an empty list as though the registry were
@@ -73,7 +72,7 @@ empty.
 
 Three calls tell you where you are:
 
-- `IsHttpAvailable() -> Bool` - false when the build has no network layer.
+- `IsHttpAvailable() -> Bool` - false when RedFunctions.ini does not allow requests to api.nczoning.net.
 - `GetStatusMessage() -> String` - `""` when live; otherwise the player-facing sentence for the
   current state. **Show this instead of a zero count when `IsReady()` is false.** It is the only
   copy of that wording. Do not write your own version of these sentences.
@@ -81,11 +80,11 @@ Three calls tell you where you are:
 
 | Reason | `IsReady()` | Meaning |
 | --- | --- | --- |
-| `offline_snapshot` | true | No RedHttpClient. Serving a hand-supplied file. Usable, permanently stale. |
+| `offline_snapshot` | true | Web requests off. Serving the cache or a hand-supplied file. Usable, stale. |
 | `fetch_failed` | either | Retries exhausted. If `IsReady()`, the cache is still serving. |
 | `cache_missing` | false | No `locations.json`. No data at all. |
 | `cache_invalid` | false | The file is present but empty or unparseable. |
-| `storage_unavailable` | false | RedFileSystem returned a null storage. |
+| `storage_unavailable` | false | RedFunctions could not open the storage folder. |
 
 A reason with `IsReady() == true` is informational; one with `IsReady() == false` is fatal for
 the session. In the fatal case NCZoningCore already shows the user an on-screen message
@@ -291,7 +290,7 @@ end)
 ```
 
 If you poll `IsReady()` instead of observing, give the poll an exit. A user with no
-RedHttpClient and no `locations.json` will never flip `IsReady()` to true, so a naive
+web requests off and no `locations.json` will never flip `IsReady()` to true, so a naive
 `onUpdate` poll spins for the whole session. Stop when `GetStatusReason()` returns a fatal
 reason:
 
@@ -380,6 +379,6 @@ keeps working in that window.
 - RED4ext: <https://github.com/wopss/RED4ext>
 - redscript: <https://github.com/jac3km4/redscript>
 - Codeware (CallbackSystem, ScriptableService): repo <https://github.com/psiberx/cp2077-codeware>, wiki <https://github.com/psiberx/cp2077-codeware/wiki>
-- RedHttpClient / RedData / RedFileSystem (each states its install requirement as RED4ext, and that it is usable from redscript and CET): <https://github.com/rayshader/cp2077-red-httpclient>, <https://github.com/rayshader/cp2077-red-data>, <https://github.com/rayshader/cp2077-red-filesystem>
+- RedFunctions (RED4ext plugin; Http, Json and Storage modules, and RedRequire): <https://www.nexusmods.com/cyberpunk2077/mods/32312>
 - Cyber Engine Tweaks, which exposes redscript types to Lua and provides `Observe`: docs at <https://wiki.redmodding.org/cyber-engine-tweaks>
 - Native Interactions Framework, a mod that uses the observe-a-stub-method pattern: <https://github.com/justarandomguyintheinternet/nativeInteractions>

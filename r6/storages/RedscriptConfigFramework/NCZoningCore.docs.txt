@@ -17,17 +17,19 @@ It makes no changes to your game: no writes, no telemetry, no position tracking,
 [color=#00f0ff][size=5][b]2. WHERE THE DATA COMES FROM[/b][/size][/color]
 The NC Zoning Board registry, maintained by the community at nczoning.net. The Core does not decide what is on the map; it reports what the Board has on file. A location mod missing from a consumer mod's list is missing from the registry, and the map is open for submissions.
 [line]
-[color=#00f0ff][size=5][b]3. THE NETWORK IS OPTIONAL[/b][/size][/color]
-RedHttpClient is the plugin that lets the game make HTTPS requests, and it is the only reason this mod touches the network at all. It is a soft dependency.
+[color=#00f0ff][size=5][b]3. TURNING ON THE DOWNLOAD[/b][/size][/color]
+RedFunctions sends web requests only when you turn them on. Open red4ext\plugins\RedFunctions\RedFunctions.ini (under Mod Organizer 2 it is in overwrite), set these two lines in its [Network] section, and restart the game:
+[*]allowHttpConnections = true
+[*]allowedHost = api.nczoning.net
 
-[b]With RedHttpClient.[/b] The registry downloads itself once per session and stays current. Nothing for you to do.
+[b]With web requests on.[/b] The registry downloads itself once per session and stays current.
 
-[b]Without it.[/b] No socket is ever opened. The registry is read from a file you place yourself, and treated as permanently out of date, because there is no way to check. Re-download whenever you want fresher data.
+[b]With them off.[/b] No connection is ever opened. The registry is read from the copy downloaded before, or from a file you place yourself, and treated as out of date, because there is no way to check.
 
-The file goes in r6\storages\NCZoningCore\locations.json - that folder and no other, because RedFileSystem confines every mod to its own. The full command is on this mod's Nexus page.
+A hand-placed file goes in r6\storages\NCZoningCore\locations.json - that folder and no other, because RedFunctions confines every mod to its own. The full command is on this mod's Nexus page.
 [line]
 [color=#00f0ff][size=5][b]4. IF SOMETHING LOOKS WRONG[/b][/size][/color]
-[*][b]An on-screen alert says there is no data.[/b] Either RedHttpClient is absent and no file was placed, or the download failed. Section 3 has the fix.
+[*][b]An on-screen alert says there is no data.[/b] Either web requests are off and no file was placed, or the download failed. Section 3 has the fix.
 [*][b]A mod says it needs a newer NCZoningCore.[/b] The API is versioned, and a consumer built against a later version will stay dormant rather than misbehave.
 [*][b]Anything else.[/b] The log is at r6\logs\mods\NCZoningCore__<date_time>.log, one file per session, five kept. Almost every question here is answered by that one file, and you can read it in this hub under LOGS. Each line carries a level, so errors show in red and warnings in amber, and SHOWING filters the view to one level.
 [*][b]RedLogger must be 1.3.0 or newer.[/b] This framework requires it, and the Configuration Framework 2.1.0 calls parts of it that older builds do not have. An older RedLogger alongside 2.1.0 stops every redscript mod on your machine from loading, so update it rather than removing it.

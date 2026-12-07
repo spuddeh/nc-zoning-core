@@ -3,11 +3,21 @@
 Public, user-facing changelog. Plain language, only what matters to the people installing this mod
 and to the mod authors building on it. The full technical detail lives in `@changelog.md`.
 
-### [Unreleased - v1.2.0]
+### [Unreleased - v1.3.0]
 
-- New (for mod authors): a version marker, `NCZoning.Api1_2`. Import it to require Core 1.2. With
-  RedRequire installed (it comes with RedFunctions), a player on an older Core is told which
-  version they need instead of seeing only a script compile error.
+- Changed: The Core now needs only RedFunctions 0.20.0 or newer for downloading, storing and
+  reading the registry. RedHttpClient, RedData and RedFileSystem are no longer used: remove them
+  if no other mod needs them.
+- Changed: Downloading is off until you turn it on. Open
+  red4ext\plugins\RedFunctions\RedFunctions.ini, set allowHttpConnections = true, add the line
+  allowedHost = api.nczoning.net, and restart the game. Until then the Core uses the copy it
+  already downloaded, which stays where it is.
+- New (for mod authors): a version marker, NCZoning.Api1_3. Import it to require Core 1.3. A
+  player on an older Core is then told which version they need instead of seeing only a script
+  compile error.
+
+### v1.2.0
+
 - New: District and subdistrict names can be shown in your game's language. The registry publishes
   them in English, so Core now asks Cyberpunk for its own name for the area - which means all
   nineteen of the game's languages, and the same wording you see on the world map.

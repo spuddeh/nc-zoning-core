@@ -36,35 +36,36 @@ Built on the Core: [b][url=https://www.nexusmods.com/cyberpunk2077/mods/32278]NC
 [list]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url][/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/7780]Codeware[/url][/*]
-[*][url=https://www.nexusmods.com/cyberpunk2077/mods/14139]RedData[/url][/*]
-[*][url=https://www.nexusmods.com/cyberpunk2077/mods/13378]RedFileSystem[/url][/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/31920]RedLogger[/url] 1.3.0 or newer[/*]
-[*][url=https://www.nexusmods.com/cyberpunk2077/mods/32312]RedFunctions[/url] 0.4.0 or newer[/*]
-[/list][i]RedFunctions is what lets the Core check which location mods you have installed. Cyber Engine Tweaks is no longer needed for that, or for anything else.[/i]
+[*][url=https://www.nexusmods.com/cyberpunk2077/mods/32312]RedFunctions[/url] 0.20.0 or newer[/*]
+[/list][i]RedFunctions downloads the registry, keeps the copy on disk, and checks which location mods you have installed.[/i]
+
+[color=#ffb300][b]Updating from 1.2.0:[/b][/color] the Core no longer uses RedHttpClient, RedData or RedFileSystem. Remove them if no other mod needs them. Your downloaded copy of the registry stays where it is and is still read. To keep it downloading, turn on web requests as section 5 shows.
 [i]RedLogger is what the Core writes its log to. It gives this mod its own file at [font=Courier New]r6\logs\mods\NCZoningCore__<date_time>.log[/font], one per session, keeping the five most recent. That file is what to attach to a bug report.[/i]
 
 [color=#ffb300][b]If you also run the Redscript Configuration Framework 2.1.0, RedLogger must be 1.3.0 or newer.[/b][/color] RCF calls RedLogger functions that older builds do not have. Redscript compiles every installed mod as one unit, so the mismatch is a compile failure that takes down [i]every[/i] redscript mod on your machine, not just this one. Update RedLogger.
 
 [b]Optional:[/b]
 [list]
-[*][url=https://www.nexusmods.com/cyberpunk2077/mods/14192]RedHttpClient[/url][/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/30726]Redscript Configuration Framework[/url][/*]
 [/list][i]Cyber Engine Tweaks is only needed by a consumer mod that is itself a CET Lua mod. The Core does not use it.[/i]
 
 [i]With the Redscript Configuration Framework installed, this documentation and the Core's log are readable in game: press F8 and open the RCF hub's DOCS and LOGS pages. The Core has no settings there - it just files its paperwork.[/i]
 [line]
-[color=#00f0ff][size=5][b]5. RedHttpClient IS OPTIONAL[/b][/size][/color]
-RedHttpClient is the plugin that lets the game make HTTPS requests, and it is the only reason the Core touches the network at all. It is a [b]soft dependency[/b]: the Core installs and runs without it.
+[color=#00f0ff][size=5][b]5. TURNING ON THE DOWNLOAD[/b][/size][/color]
+RedFunctions sends web requests only when you turn them on, and nothing in the game can turn them on for you. The first launch with RedFunctions writes [font=Courier New]red4ext\plugins\RedFunctions\RedFunctions.ini[/font] (under Mod Organizer 2 it is in [font=Courier New]overwrite\[/font]). Change two lines in its [font=Courier New][Network][/font] section, then restart the game:
+[code][Network]
+allowHttpConnections = true
+allowedHost = api.nczoning.net[/code]
+[b]With web requests on.[/b] The registry downloads itself once per session and keeps itself current.
 
-[b]With RedHttpClient.[/b] The registry downloads itself once per session and keeps itself current. Nothing for you to do.
+[b]With web requests off.[/b] The Core never opens a connection. It reads the registry from the copy it downloaded before, or from a file you download yourself (section 6), and treats it as out of date because it has no way to check.
 
-[b]Without RedHttpClient.[/b] The Core never opens a socket. It reads the registry from a file you download yourself, and treats it as permanently out of date, because it has no way to check. You re-download whenever you want fresher data.
-
-[color=#ffb300]If you skip RedHttpClient and do not supply the file, the mod has no data.[/color] It will tell you so on screen a few seconds into your session, rather than pretending the map is empty.
+[color=#ffb300]With web requests off and no file, the mod has no data.[/color] It tells you so on screen a few seconds into your session, rather than pretending the map is empty.
 [line]
 [color=#00f0ff][size=5][b]6. FILING THE SURVEY BY HAND[/b][/size][/color]
 Open a terminal in your Cyberpunk 2077 folder and run:
-[code]curl.exe -L "https://api.nczoning.net/v1/locations" --create-dirs -o "r6\storages\NCZoningCore\locations.json"[/code]That creates [font=Courier New]Cyberpunk 2077\r6\storages\NCZoningCore\locations.json[/font]. That folder is fixed: RedFileSystem confines every mod to [font=Courier New]r6\storages\<mod name>\[/font], and the Core cannot read from anywhere else. There is only one file to fetch.
+[code]curl.exe -L "https://api.nczoning.net/v1/locations" --create-dirs -o "r6\storages\NCZoningCore\locations.json"[/code]That creates [font=Courier New]Cyberpunk 2077\r6\storages\NCZoningCore\locations.json[/font]. That folder is fixed: RedFunctions confines every mod to [font=Courier New]r6\storages\<mod name>\[/font], and the Core cannot read from anywhere else. There is only one file to fetch.
 
 The output path is relative, so check it landed where you meant. Downloading a good file into the wrong folder looks like a complete success and does nothing:
 [code]dir r6\storages\NCZoningCore[/code]You should see [font=Courier New]locations.json[/font], around 260 KB (it grows with the registry; [color=#ffb300]anything under ~10 KB means you saved an error page, not the data[/color]).
@@ -73,7 +74,7 @@ The output path is relative, so check it landed where you meant. Downloading a g
 
 [b]Mod Organizer 2:[/b] the game directory is virtualised, so instead either run the command from your [font=Courier New]overwrite\[/font] folder, or create [font=Courier New]r6\storages\NCZoningCore\locations.json[/font] inside a mod folder and let MO2 deploy it (which keeps it out of overwrite and lets you uninstall it cleanly).
 
-The overwrite route is the same place the mod writes to anyway: with RedHttpClient installed, the game's write passes through the virtual filesystem and MO2 drops it in [font=Courier New]overwrite\r6\storages\NCZoningCore\[/font]. So if you add RedHttpClient later, it refreshes the file you already put there instead of creating a second copy elsewhere.
+The overwrite route is the same place the mod writes to anyway: with web requests on, the game's write passes through the virtual filesystem and MO2 drops it in [font=Courier New]overwrite\r6\storages\NCZoningCore\[/font]. So if you turn web requests on later, the download refreshes the file you already put there instead of creating a second copy elsewhere.
 
 [color=#00f0ff][size=5][b]6a. OPTIONAL - A ONE-CLICK REFRESH[/b][/size][/color]
 [i]For anyone comfortable creating a small batch file. Entirely optional - the single command above is all you actually need.[/i]
@@ -101,14 +102,14 @@ pause[/code]
 [/list]
 Use the batch file rather than pointing MO2 straight at [font=Courier New]curl.exe[/font]. Put the whole command in a launcher's Arguments box and it often does nothing at all - no file, no error, no clue, because the console window closes the instant it exits. The batch file writes a log beside itself on every run and holds the window open, so a failure tells you what went wrong.
 
-[i]This is a convenience, not a substitute for RedHttpClient.[/i] The mod still treats the file as a permanent snapshot and will say so. Re-run the button when you want newer data.
+[i]This is a convenience, not a substitute for turning on web requests.[/i] The mod still treats the file as a permanent snapshot and will say so. Re-run the button when you want newer data.
 [line]
 [color=#00f0ff][size=5][b]7. INSTALLATION[/b][/size][/color]
 [list=1]
 [*]Install the requirements above.[/*]
 [*]Download [b]NC Zoning Board - Core[/b] and extract the [font=Courier New]r6[/font] folder into your Cyberpunk 2077 root directory.
 [i]Final path should look like:[/i] [font=Courier New]Cyberpunk 2077\r6\scripts\NCZoningCore\[/font][/*]
-[*][i]Only if you skipped RedHttpClient:[/i] run the [font=Courier New]curl[/font] command above to download the registry.[/*]
+[*]Turn on web requests for [font=Courier New]api.nczoning.net[/font] in RedFunctions.ini (section 5), or run the [font=Courier New]curl[/font] command above to download the registry by hand.[/*]
 [/list]Works with mod managers, or install manually.
 [line]
 [color=#00f0ff][size=5][b]8. FOR MOD AUTHORS - BUILDING ON THE REGISTER[/b][/size][/color]
@@ -122,7 +123,6 @@ In short: redscript consumers [font=Courier New]import NCZoning.Api.*[/font] (or
 [*][b][url=https://www.nexusmods.com/profile/Akiway]Akiway[/url][/b] for improvements to the NC Zoning map UI and UX.[/*]
 [*][b][url=https://www.nexusmods.com/profile/psiberx/mods]psiberx[/url][/b] for Codeware.[/*]
 [*][b][url=https://www.nexusmods.com/profile/DigitalVixen]DigitalVixen[/url][/b] for RedFunctions, RedLogger and the Redscript Configuration Framework.[/*]
-[*][b][url=https://www.nexusmods.com/profile/RayshaderFR]rayshader[/url][/b] for RedHttpClient, RedData, and RedFileSystem.[/*]
 [*]The location-mod authors the registry maps, and the Locations Hub community.[/*]
 [/list][line]
 [center][color=#8892b0][i]Filed with the NC Zoning Board - Night Corp Urban Planning Division.

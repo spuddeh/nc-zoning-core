@@ -39,14 +39,17 @@ and CET Lua mods can react.
 
 - redscript 0.5.31 or newer
 - Codeware
-- RedData 0.9 or newer
-- RedFileSystem 0.15 or newer
 - [RedLogger](https://www.nexusmods.com/cyberpunk2077/mods/31920) 1.3.0 or newer
-- [RedFunctions](https://www.nexusmods.com/cyberpunk2077/mods/32312) 0.4.0 or newer
+- [RedFunctions](https://www.nexusmods.com/cyberpunk2077/mods/32312) 0.20.0 or newer
 - Cyberpunk 2077 2.31
 
-RedFunctions is what makes installed-mod detection possible from redscript, and it
-is required, not optional. Mods built on the Core inherit that requirement.
+RedFunctions downloads the registry, stores the cache and makes installed-mod detection
+possible from redscript. It is required, not optional, and mods built on the Core inherit
+that requirement.
+
+**Updating from 1.2.0:** the Core no longer uses RedHttpClient, RedData or RedFileSystem.
+The cache stays in `r6\storages\NCZoningCore\` and is still read. Downloading needs web
+requests turned on in RedFunctions.ini (below).
 
 RedLogger is required, not optional, and mods built on the Core inherit that
 requirement. The Core writes every line through it, to
@@ -61,7 +64,6 @@ not, because the Core requires it.
 
 Optional:
 
-- RedHttpClient 0.7.1 or newer
 - **Redscript Configuration Framework** 2.0.0 or newer - with it installed, the mod's
   documentation page and its log are readable in game (F8 > RCF hub > DOCS / LOGS).
   The Core registers no settings there.
@@ -93,26 +95,27 @@ this mod can be temporarily unavailable right after an update until its
 dependencies catch up. Consumer mods that use a soft dependency keep working in
 that window.
 
-## RedHttpClient is optional
+## Web requests are off until you turn them on
 
-RedHttpClient is the plugin that lets the game make HTTPS requests, and it is the
-only reason the Core touches the network. It is a **soft dependency**: the mod
-compiles and runs without it.
+RedFunctions sends a web request only when the player allows it. The first launch
+writes `red4ext\plugins\RedFunctions\RedFunctions.ini` (under MO2, in `overwrite\`).
+Set these in its `[Network]` section and restart the game:
 
-- **With RedHttpClient.** The Core downloads the registry once per session,
-  caches it, and revalidates with an ETag on later launches. Nothing for you to do.
-- **Without RedHttpClient.** The Core never opens a socket. It reads the
-  registry from a file you supply yourself (see below), and serves it as
-  permanently stale data. It cannot refresh, so you re-download when you want
-  newer data.
+```ini
+[Network]
+allowHttpConnections = true
+allowedHost = api.nczoning.net
+```
 
-If RedHttpClient is absent *and* you have not supplied the file, the mod has no
-data. It says so on screen a few seconds into the session and reports
-`cache_missing` to any consumer mod, rather than behaving like an empty registry.
+- **With web requests on.** The Core downloads the registry once per session,
+  caches it, and revalidates with an ETag on later launches.
+- **With web requests off.** The Core never opens a connection. It reads the
+  registry from the cache or from a file you supply yourself (see below), and
+  serves it as stale data with the reason `offline_snapshot`.
 
-Every reference to RedHttpClient in the source, the `import` included, sits behind
-`@if(ModuleExists("RedHttpClient"))`. redscript evaluates those conditions before
-name resolution, so with the plugin absent that code is not compiled.
+With web requests off *and* no file, the mod has no data. It says so on screen a few
+seconds into the session and reports `cache_missing` to any consumer mod, rather than
+behaving like an empty registry.
 
 ### Getting the data by hand
 
@@ -124,7 +127,7 @@ curl.exe -L "https://api.nczoning.net/v1/locations" --create-dirs -o "r6\storage
 ```
 
 The finished path is `Cyberpunk 2077\r6\storages\NCZoningCore\locations.json`.
-That folder is fixed: RedFileSystem sandboxes every mod to `r6\storages\<mod name>\`
+That folder is fixed: RedFunctions sandboxes every mod to `r6\storages\<mod name>\`
 and the Core cannot read from anywhere else.
 
 The path is relative, so check the file landed where you meant - downloading it into
@@ -138,7 +141,7 @@ You should see `locations.json`, around 260 KB. It grows with the registry; anyt
 under ~10 KB means you saved an error page, not the data.
 
 There is no second file to fetch. `meta.json` holds the ETag used for revalidation,
-which only matters when RedHttpClient is doing the fetching, so an offline install
+which only matters when the Core is downloading, so an offline install
 does not need it.
 
 **Vortex, or a manual install**: nothing special to do. Vortex deploys into the real
@@ -151,10 +154,10 @@ game folder, so the command above is all you need.
 - create `r6\storages\NCZoningCore\locations.json` inside a mod folder and let
   MO2 deploy it, which keeps it out of overwrite and lets you uninstall it cleanly.
 
-The first is where the mod writes anyway: with RedHttpClient installed, the game's
+The first is where the mod writes anyway: with web requests on, the game's
 write goes through the virtual filesystem and MO2 lands it in
-`overwrite\r6\storages\NCZoningCore\`. So if you later install RedHttpClient, it
-refreshes the file you put there rather than creating a second one.
+`overwrite\r6\storages\NCZoningCore\`. So if you turn web requests on later, the
+download refreshes the file you put there rather than creating a second one.
 
 To confirm it worked, the on-screen error stops appearing. If you have CET, its
 console can confirm it directly (wrap the calls in `print` - the console does not
@@ -179,7 +182,7 @@ Lua consumers call the `NCZoningApi` facade (`NCZoningApi.GetAllLocations()` etc
 and `Observe('NCZoningApi', 'OnDataReady', ...)` for the data-ready signal. Gate
 on `ApiVersion()`, which increments only on a breaking change.
 
-Because RedHttpClient is optional, a consumer can land in a session where the
+Because web requests are the player's to turn on, a consumer can land in a session where the
 registry is empty and will stay empty. `IsHttpAvailable()` and `GetStatusReason()`
 tell you which situation you are in, so you can show a useful message instead of an
 empty list. `GetStatusReason()` returns `""` for live data, or `offline_snapshot`,
@@ -202,8 +205,6 @@ Install it once as a standalone dependency, like Codeware.
   map UI and UX.
 - [psiberx](https://www.nexusmods.com/profile/psiberx/mods) for Codeware.
 - [DigitalVixen](https://www.nexusmods.com/profile/DigitalVixen) for RedFunctions, RedLogger and the Redscript Configuration Framework.
-- [rayshader](https://www.nexusmods.com/profile/RayshaderFR) for RedHttpClient,
-  RedData, and RedFileSystem.
 - The location-mod authors the registry maps, and the Locations Hub community.
 
 ## License

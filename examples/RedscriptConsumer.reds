@@ -51,8 +51,9 @@ public class MyNCZConsumer extends ScriptableSystem {
     // The registry could not be obtained. Two very different situations:
     //   IsReady() == true  -> informational; the cache is still serving usable data.
     //   IsReady() == false -> FATAL for this session. No data exists and none is coming.
-    // The fatal case is common: RedHttpClient is optional for NCZoningCore, so a user who
-    // declined it and never downloaded locations.json by hand lands here every launch. Show an
+    // The fatal case is common: web requests are off in RedFunctions.ini until the player turns
+    // them on, so a user who has not and never downloaded locations.json by hand lands here
+    // every launch. Show an
     // empty state that explains itself; do not wait for data that never arrives.
     NCZLog(s"[consumer] DataError (\(event.Reason())); ready=\(IsReady()) http=\(IsHttpAvailable())");
     if !IsReady() {

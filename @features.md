@@ -12,7 +12,7 @@
 - Once-per-launch fetch of /v1/locations over HTTPS (NCZoningFetcher):
   parse on the HTTP worker thread, DelaySystem bounce to the game thread, then
   swap the live store. Retries three times with backoff. (Verified in-game.)
-- Offline-first RedFileSystem cache: writes the payload + ETag on a 200, loads and
+- Offline-first cache in r6\storages\NCZoningCore (RedFunctions.Storage): writes the payload + ETag on a 200, loads and
   serves the cache on the next launch (stale until revalidated), then a conditional
   GET (If-None-Match) revalidates; a 304 clears stale with no re-download.
   (Verified in-game across a cold launch and a warm launch.)
@@ -57,12 +57,13 @@
 - updated_at, its parsed epoch and the recency window exposed to consumers - UpdatedAt(),
   UpdatedAtEpoch() and GetRecencyWindowDays() on the redscript API and the CET Lua facade - so a
   consumer can render "updated 3 days ago" rather than only "recent or not".
-- RedHttpClient as a soft dependency: the mod compiles and runs with the plugin absent, in which
-  case it has no networking component at all and reads the registry from a hand-supplied
-  locations.json. Every RedHttpClient reference, the import included, is gated behind
-  @if(ModuleExists("RedHttpClient")). (Verified by compiling both ways with scc, and in-game:
-  295 locations served from a manual snapshot with the plugin uninstalled, consumed normally by
-  the NC Zoning District Guide.)
+- Downloads through RedFunctions.Http (0.20.0+), which sends only when the player allows
+  api.nczoning.net in RedFunctions.ini. With requests off the Core serves the cache or a
+  hand-supplied locations.json as offline_snapshot, or reports no data. The W/ prefix a
+  compressed response puts on the ETag is stripped before If-None-Match. (Verified in Testing:
+  off serves 365 cached locations; on with no ETag parses 365 and writes the cache; on with the
+  ETag gets 304.)
+- RedRequire version marker NCZoning.Api1_3: a consumer imports it to require Core 1.3.
 - Status reasons (offline_snapshot, fetch_failed, cache_missing, cache_invalid,
   storage_unavailable) surfaced through GetStatusReason() and IsHttpAvailable() on both the
   redscript API and the CET Lua facade, so a consumer can distinguish "usable but frozen data"

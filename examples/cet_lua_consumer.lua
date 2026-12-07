@@ -10,7 +10,7 @@
 --   * "Data ready" is delivered by OBSERVING an instance method (custom CallbackSystem
 --     events are not delivered to Lua):  Observe('NCZoningApi', 'OnDataReady', fn).
 --   * As a fallback you can just poll  NCZoningApi.IsReady().
---   * RedHttpClient is OPTIONAL for NCZoningCore. A user can therefore be in a session where
+--   * Web requests are OFF in RedFunctions.ini until the player turns them on. A user can therefore be in a session where
 --     the registry is empty and will STAY empty - no fetch is coming to fix it. Handle it:
 --     Observe('NCZoningApi', 'OnDataError', fn), or check NCZoningApi.GetStatusReason().
 -- ======================================================================================
@@ -57,8 +57,8 @@ registerForEvent("onInit", function()
   end)
 
   -- The failure path. `reason` matches NCZoningApi.GetStatusReason(). This fires when the
-  -- registry could not be obtained AT ALL, which is a normal state for a user who declined
-  -- RedHttpClient and never downloaded locations.json by hand. Show your own empty state;
+  -- registry could not be obtained AT ALL, which is a normal state for a user who left web
+  -- requests off and never downloaded locations.json by hand. Show your own empty state;
   -- do not sit waiting for data that is not coming.
   Observe("NCZoningApi", "OnDataError", function(_, reason)
     print(("[consumer] OnDataError: %s - no registry this session"):format(tostring(reason)))
@@ -72,8 +72,8 @@ registerForEvent("onInit", function()
   end
 end)
 
--- Fallback pattern if you prefer polling over Observe. NOTE the exit condition: with no
--- RedHttpClient and no locations.json, IsReady() NEVER becomes true, so a naive poll
+-- Fallback pattern if you prefer polling over Observe. NOTE the exit condition: with web
+-- requests off and no locations.json, IsReady() NEVER becomes true, so a naive poll
 -- spins for the whole session. Stop on a fatal reason.
 -- local FATAL = { cache_missing = true, cache_invalid = true, storage_unavailable = true }
 -- local done = false
