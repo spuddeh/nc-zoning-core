@@ -5,6 +5,9 @@ and to the mod authors building on it. The full technical detail lives in `@chan
 
 ### [Unreleased - v1.2.0]
 
+- New (for mod authors): a version marker, `NCZoning.Api1_2`. Import it to require Core 1.2. With
+  RedRequire installed (it comes with RedFunctions), a player on an older Core is told which
+  version they need instead of seeing only a script compile error.
 - New: District and subdistrict names can be shown in your game's language. The registry publishes
   them in English, so Core now asks Cyberpunk for its own name for the area - which means all
   nineteen of the game's languages, and the same wording you see on the world map.

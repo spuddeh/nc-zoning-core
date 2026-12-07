@@ -6,6 +6,13 @@ Requires nothing new. NC Zoning Board - District Guide 1.1.1 requires this versi
 
 ### Added
 
+- `NCZoning.Api1_2` (`Api1_2.reds`), a RedRequire version marker: one function,
+  `NCZoningApi1_2()`, returning "NC Zoning Board - Core". A consumer imports the module to require
+  Core 1.2, and RedRequire (bundled with RedFunctions 0.15.0+) names that version when a compile
+  fails against an older Core. Never removed; a later release that adds API adds its own marker.
+  The `Api.reds` handshake comment now describes this compile-time contract beside `Version()` /
+  `ApiVersion()`. (T142)
+
 - `LocalizeArea(district, subdistrict)` on `NCZoning.Api`, and `NCZDistrictMap.RecordIdsFor()`
   behind it. The registry publishes area names in English only, so a consumer rendering one raw
   showed English whatever the game language. This resolves the game's own `District_Record` and
