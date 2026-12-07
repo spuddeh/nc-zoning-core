@@ -48,7 +48,6 @@ possible from redscript. It is required, not optional, and mods built on the Cor
 that requirement.
 
 **Updating from 1.2.0:** the Core no longer uses RedHttpClient, RedData or RedFileSystem.
-Keep RedFileSystem if the Location Tracker addon is installed: it saves its state through it.
 The cache stays in `r6\storages\NCZoningCore\` and is still read. Downloading needs web
 requests turned on in RedFunctions.ini (below).
 
