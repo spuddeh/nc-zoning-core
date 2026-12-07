@@ -23,7 +23,9 @@ Requires RedFunctions 0.20.0. No longer uses RedHttpClient, RedData or RedFileSy
   `allowHttpConnections = true` and `allowedHost = api.nczoning.net`; it is off by default.**
   `DoFetch` checks `HttpClient.Refusal` first: with requests off the session serves the cache as
   `offline_snapshot`, or reports no data with the reason `LoadCache` recorded, and does not
-  retry. `IsHttpAvailable()` now answers whether a request would be sent. The two status
+  retry. `IsHttpAvailable()` now answers whether a request would be sent. The log line names both
+  settings and the ini path (`NCZ_TurnOnRequests`): RedFunctions' own refusal names only the first
+  setting that blocks the request. The two status
   sentences that named RedHttpClient now name RedFunctions.ini.
 - **The ETag is sent without a `W/` prefix.** Cloudflare marks the ETag weak on a compressed
   response, and the registry answers `If-None-Match: W/"<tag>"` with a 200, never a 304.

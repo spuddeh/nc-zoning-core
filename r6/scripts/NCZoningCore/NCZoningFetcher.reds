@@ -36,6 +36,12 @@ public func NCZ_StrongEtag(etag: String) -> String {
   return etag;
 }
 
+// The whole fix, for the log. RedFunctions' own refusal names only the first setting that blocks
+// the request, so a player who follows it alone is refused again for the missing host.
+public func NCZ_TurnOnRequests() -> String {
+  return "To download the registry, set allowHttpConnections = true and add allowedHost = api.nczoning.net in red4ext\\plugins\\RedFunctions\\RedFunctions.ini, then restart the game.";
+}
+
 // True when RedFunctions.ini lets a request to the registry go out. Surfaced on the public API as
 // IsHttpAvailable(). Read live: the ini is the player's, and RedFunctions reads it at launch.
 public func NCZHttpAvailable() -> Bool {
@@ -149,11 +155,11 @@ public class NCZoningFetcher extends ScriptableSystem {
   private func NetworkOff(svc: ref<NCZoningService>, refusal: String) -> Void {
     if svc.IsReady() {
       svc.SetStatusReason(NCZ_REASON_OFFLINE_SNAPSHOT());   // stale until requests are allowed
-      NCZoningWarn(s"web requests are off; serving \(svc.GetLocationCount()) cached locations. RedFunctions: \(refusal)");
+      NCZoningWarn(s"web requests are off; serving \(svc.GetLocationCount()) cached locations. \(NCZ_TurnOnRequests())");
       return;
     }
     // LoadCache already recorded why (cache_missing / cache_invalid / storage_unavailable).
-    NCZoningError(s"web requests are off and there is no usable \(NCZ_LocationsFile()) (\(svc.GetStatusReason())). RedFunctions: \(refusal)");
+    NCZoningError(s"web requests are off and there is no usable \(NCZ_LocationsFile()) (\(svc.GetStatusReason())). \(NCZ_TurnOnRequests())");
     this.ReportNoData(svc.GetStatusReason());
   }
 
