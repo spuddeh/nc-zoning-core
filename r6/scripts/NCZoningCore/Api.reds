@@ -5,9 +5,8 @@
 // Description: NCZoning.Api - the public contract. This is the ONLY module consumers
 //              import. Every function is a thin, null-safe forwarder to the internal
 //              NCZoningService singleton.
-// Mod Version: 1.2.0
-// Credits: psiberx (Codeware), rayshader (RedHttpClient, RedData, RedFileSystem),
-//          DigitalVixen (RedFunctions)
+// Mod Version: 1.3.0
+// Credits: psiberx (Codeware), DigitalVixen (RedFunctions)
 // ======================================================================================
 
 module NCZoning.Api
@@ -19,14 +18,14 @@ import NCZoning.Data.*
 // ModuleExists() cannot check a version, so a consumer has two contracts. At runtime,
 // Version() is human-facing semver and ApiVersion() increments ONLY on a breaking change -
 // never bump it silently. At compile time, a release that adds what a consumer needs ships a
-// version-marker module (NCZoning.Api1_2 in Api1_2.reds), which the consumer imports to
+// version-marker module (NCZoning.Api1_3 in Api1_3.reds), which the consumer imports to
 // require that version; RedRequire, bundled with RedFunctions, then names the missing
 // version when a compile fails. Markers are never removed.
 //
 // There is no @if(FunctionExists). A consumer that calls a function added in a later core
 // fails to COMPILE against an older one, which takes every redscript mod on that machine
 // down with it. A consumer must require the core version that introduced what it calls.
-public func Version() -> String { return "1.2.0"; }
+public func Version() -> String { return "1.3.0"; }
 public func ApiVersion() -> Int32 { return 1; }
 
 // --- installed-mod detection (1.0.0+) --------------------------------------------
@@ -96,8 +95,8 @@ public func GetDataVersion() -> String {
   return "";
 }
 
-// False when the build has no RedHttpClient, so the registry can never refresh: it serves only a
-// locations.json the player supplied by hand, or nothing.
+// False when RedFunctions.ini does not allow web requests to api.nczoning.net, so the registry
+// cannot refresh this session: it serves only the cached or hand-placed locations.json, or nothing.
 public func IsHttpAvailable() -> Bool { return NCZHttpAvailable(); }
 
 // "" when live; otherwise offline_snapshot / cache_missing / cache_invalid / storage_unavailable /

@@ -8,7 +8,7 @@
 //              signal as an Observe-able instance method (Observe('NCZoningApi','OnDataReady')).
 //              A ScriptableService so it has a singleton for the instance hook. Read-only
 //              forwarders to the internal service; redscript consumers use `import NCZoning.Api.*`.
-// Mod Version: 1.2.0
+// Mod Version: 1.3.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -22,7 +22,7 @@ public class NCZoningApi extends ScriptableService {
   }
 
   // --- version handshake (static; Lua: NCZoningApi.Version()) -------------------
-  public static func Version() -> String { return "1.2.0"; }
+  public static func Version() -> String { return "1.3.0"; }
   public static func ApiVersion() -> Int32 { return 1; }
 
   // --- status ------------------------------------------------------------------
@@ -44,7 +44,7 @@ public class NCZoningApi extends ScriptableService {
     if IsDefined(s) { return s.GetLocationCount(); }
     return 0;
   }
-  // False when the build has no RedHttpClient, so the registry can never refresh itself.
+  // False when RedFunctions.ini does not allow web requests to api.nczoning.net.
   public static func IsHttpAvailable() -> Bool { return NCZHttpAvailable(); }
   // "" when live; otherwise offline_snapshot / cache_missing / cache_invalid /
   // storage_unavailable / fetch_failed. Pair with IsReady(): + true is informational, + false is fatal.

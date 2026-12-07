@@ -12,7 +12,7 @@
 //
 //              {file} is the registry cache filename (NCZ_LocationsFile), substituted at
 //              the call site. Keep the placeholder; never spell the filename out here.
-// Mod Version: 1.2.0
+// Mod Version: 1.3.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -23,12 +23,12 @@ import Codeware.Localization.*
 public class NCZ_English extends ModLocalizationPackage {
   protected func DefineTexts() -> Void {
     // Usable data that can never refresh. Informational, not an error.
-    this.Text("NCZ.statusSnapshot",    "NC Zoning: using a local snapshot. It cannot refresh without RedHttpClient.");
+    this.Text("NCZ.statusSnapshot",    "NC Zoning: using a local copy of the location data. It refreshes once web requests to api.nczoning.net are on in RedFunctions.ini - see the mod page.");
     this.Text("NCZ.statusUnreadable",  "NC Zoning: {file} is unreadable. Re-download it - see the mod page.");
     // Fetch failed with the network layer present.
     this.Text("NCZ.statusFetchFailed", "NC Zoning: could not download the location registry, and no local copy exists. See the mod page.");
     // No network layer and no hand-supplied file.
-    this.Text("NCZ.statusNoData",      "NC Zoning: no location data. Install RedHttpClient, or download {file} by hand - see the mod page.");
+    this.Text("NCZ.statusNoData",      "NC Zoning: no location data. Turn on web requests to api.nczoning.net in RedFunctions.ini, or download {file} by hand - see the mod page.");
 
     // --- area names ------------------------------------------------------------------
     // ONE KEY, not thirty-six. LocalizeArea names an area from the game's own district record,

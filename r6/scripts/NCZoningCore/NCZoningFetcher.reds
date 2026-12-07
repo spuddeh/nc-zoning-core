@@ -3,40 +3,67 @@
 // File: NCZoningFetcher.reds
 // Author: Spuddeh
 // Description: NCZoningFetcher - the network lifecycle. A ScriptableSystem (so it has
-//              GetGameInstance() for the DelaySystem bounce, which a ScriptableService
-//              lacks). On Session/Ready it fetches /v1/locations once per game
-//              launch, parses on the HTTP worker thread, then bounces to the game thread
-//              via DelaySystem before swapping NCZoningService's live store. Retries x3.
+//              GetGameInstance() for DelaySystem). On Session/Ready it fetches /v1/locations
+//              once per game launch through RedFunctions.Http and swaps NCZoningService's live
+//              store. Retries x3.
 //
-//              RedHttpClient is a SOFT dependency: every reference to it is gated behind
-//              @if(ModuleExists("RedHttpClient")), so the mod builds without the plugin.
-//              That build has no network layer and serves only a locations.json the
-//              player supplies by hand; if it is absent, ReportNoData tells them so.
-// Mod Version: 1.2.0
-// Credits: psiberx (Codeware), rayshader (RedHttpClient, RedData, RedFileSystem)
+//              Web requests are the PLAYER'S to turn on: RedFunctions sends one only when
+//              red4ext\plugins\RedFunctions\RedFunctions.ini has allowHttpConnections = true
+//              and lists api.nczoning.net as an allowedHost. Until then the session serves only
+//              the cached or hand-placed locations.json, and the status sentence says how to
+//              turn requests on.
+// Mod Version: 1.3.0
+// Credits: psiberx (Codeware), DigitalVixen (RedFunctions)
 // ======================================================================================
 
 module NCZoning.Core
 
 import NCZoning.Data.*
-import RedData.Json.*
+// Version marker: requires RedFunctions 0.20.0, where RedFunctions.Http arrives. RedRequire names
+// that version when an older RedFunctions fails the compile.
+import RedFunctions.Api0_20_0.*
+import RedFunctions.Http.*
+import RedFunctions.Json.*
 
-// Keep the @if: an ungated import of an absent module is a hard UNRESOLVED_IMPORT error.
-@if(ModuleExists("RedHttpClient"))
-import RedHttpClient.*
+public func NCZ_ApiUrl() -> String { return "https://api.nczoning.net/v1/locations"; }
 
-// Compile-time capability probe, surfaced on the public API as IsHttpAvailable().
-@if(ModuleExists("RedHttpClient"))
-public func NCZHttpAvailable() -> Bool { return true; }
+// The ETag without a weak-validator prefix. A compressed response carries W/"<tag>", and the
+// registry answers 304 only to the plain "<tag>" in If-None-Match.
+public func NCZ_StrongEtag(etag: String) -> String {
+  if StrBeginsWith(etag, "W/") {
+    return StrMid(etag, 2);
+  }
+  return etag;
+}
 
-@if(!ModuleExists("RedHttpClient"))
-public func NCZHttpAvailable() -> Bool { return false; }
+// True when RedFunctions.ini lets a request to the registry go out. Surfaced on the public API as
+// IsHttpAvailable(). Read live: the ini is the player's, and RedFunctions reads it at launch.
+public func NCZHttpAvailable() -> Bool {
+  return StrLen(HttpClient.Refusal(NCZ_ApiUrl())) == 0;
+}
+
+// Receives the finished call. HttpWatch polls on the DelaySystem, so OnHttpDone runs on the game
+// thread and may touch game state directly.
+public class NCZHttpListener extends HttpListener {
+  public let m_fetcher: wref<NCZoningFetcher>;
+
+  public func OnHttpDone(call: ref<HttpCall>) -> Void {
+    if IsDefined(this.m_fetcher) {
+      this.m_fetcher.OnHttpDone(call);
+    }
+  }
+}
 
 public class NCZoningFetcher extends ScriptableSystem {
   private let m_gi: GameInstance;   // captured on the game thread; used to arm the bounce
   private let m_done: Bool;         // one fetch per game launch (system persists across saves)
   private let m_retries: Int32;
   private let m_readyDispatched: Bool;   // NCZoning-DataReady fired once (cache load or first 200)
+
+  // The request in flight. Kept because HttpWatch waits on the DelaySystem and a save load drops
+  // that wait: OnSessionReady starts a new watch on a call still pending.
+  private let m_call: ref<HttpCall>;
+  private let m_listener: ref<NCZHttpListener>;
 
   // "No data" message state. The failure and the HUD coming up can happen in either order, so
   // each side sets its flag and calls TryShowNoDataMessage(); it fires once both hold.
@@ -63,6 +90,9 @@ public class NCZoningFetcher extends ScriptableSystem {
       loc.Bind(this.m_gi);
     }
     if this.m_done {
+      if IsDefined(this.m_call) {
+        this.WatchCall();                  // a save load dropped the previous watch
+      }
       return;                              // already fetched this launch
     }
     this.m_done = true;
@@ -81,114 +111,111 @@ public class NCZoningFetcher extends ScriptableSystem {
     this.DoFetch();
   }
 
-  // --- network layer (RedHttpClient present) -------------------------------------------
+  // --- network layer ------------------------------------------------------------------
 
-  // Runs on the game thread (Session/Ready, or a retry bounce). Public so NCZRetry can call it.
-  @if(ModuleExists("RedHttpClient"))
-  public func DoFetch() -> Void {
-    // No ?full=1. The API serves one representation now, and the parameter is a no-op alias.
-    let url = "https://api.nczoning.net/v1/locations";
-    let headers: array<HttpHeader>;
-    let svc = NCZoningService.Get();
-    if IsDefined(svc) {
-      let etag = svc.GetEtag();
-      if StrLen(etag) > 0 {
-        ArrayPush(headers, HttpHeader.Create("If-None-Match", etag));   // -> 304 if unchanged
-      }
-    }
-    let callback = HttpCallback.Create(this, n"OnHttpResponse");
-    AsyncHttpClient.Get(callback, url, headers);
-    NCZoningLog(s"fetch started (conditional=\(ArraySize(headers) > 0))");
-  }
-
-  // HTTP callback - runs on a RED4ext JobQueue WORKER thread. Parse only here (pure data,
-  // no game state); hand the result to the game thread via DelaySystem.
-  @if(ModuleExists("RedHttpClient"))
-  private cb func OnHttpResponse(response: ref<HttpResponse>) -> Void {
-    if !IsDefined(response) {
-      NCZoningWarn("no response");
-      this.ScheduleRetry();
-      return;
-    }
-    let status = response.GetStatus();
-
-    // 304: the cached copy is current. Bounce to clear the stale flag (store already loaded).
-    if Equals(status, HttpStatus.NotModified) {
-      NCZoningLog("304 Not Modified - cache is current");
-      let confirm = new NCZApplyResult();
-      confirm.m_fetcher = this;
-      confirm.m_notModified = true;
-      GameInstance.GetDelaySystem(this.m_gi).DelayCallback(confirm, 0.0);
-      return;
-    }
-
-    if !Equals(status, HttpStatus.OK) {
-      NCZoningWarn(s"fetch failed (status \(response.GetStatusCode()))");
-      this.ScheduleRetry();
-      return;
-    }
-
-    // 200: parse the new payload on the worker thread (pure data, no game state).
-    let body = response.GetText();
-    let obj = ParseJson(body) as JsonObject;
-    if !IsDefined(obj) {
-      NCZoningWarn("response body did not parse as a JSON object");
-      this.ScheduleRetry();
-      return;
-    }
-    let dataArr = obj.GetKey("data") as JsonArray;
-    if !IsDefined(dataArr) {
-      NCZoningWarn("response has no data array");
-      this.ScheduleRetry();
-      return;
-    }
-    let locs: array<ref<NCZLocation>>;
-    let total = dataArr.GetSize();
-    let k: Uint32 = 0u;
-    while k < total {
-      let item = dataArr.GetItem(k) as JsonObject;
-      if IsDefined(item) {
-        ArrayPush(locs, NCZLocation.FromJsonObject(item));
-      }
-      k += 1u;
-    }
-    NCZoningLog(s"parsed \(ArraySize(locs)) locations on the worker thread; bouncing to game thread");
-
-    // Bounce to the game thread before swapping the store / writing cache: both must happen
-    // on the game thread, never on the HTTP worker.
-    let apply = new NCZApplyResult();
-    apply.m_fetcher = this;
-    apply.m_notModified = false;
-    apply.m_locations = locs;
-    apply.m_datasetVersion = obj.GetKeyString("dataset_version");
-    apply.m_recencyDays = Cast<Int32>(obj.GetKeyInt64("recently_updated_days"));
-    apply.m_etag = response.GetHeader("ETag");
-    apply.m_body = body;
-    GameInstance.GetDelaySystem(this.m_gi).DelayCallback(apply, 0.0);
-  }
-
-  // --- no network layer (RedHttpClient absent) -----------------------------------------
-
-  // Nothing to fetch: whatever LoadCache read is all the data this session will ever have.
-  @if(!ModuleExists("RedHttpClient"))
+  // Runs on the game thread (Session/Ready, or a retry). Public so NCZRetry can call it.
   public func DoFetch() -> Void {
     let svc = NCZoningService.Get();
     if !IsDefined(svc) {
       return;
     }
+    let refusal = HttpClient.Refusal(NCZ_ApiUrl());
+    if StrLen(refusal) > 0 {
+      this.NetworkOff(svc, refusal);
+      return;
+    }
+    // No ?full=1. The API serves one representation now, and the parameter is a no-op alias.
+    let request = HttpRequest.Get(NCZ_ApiUrl());
+    let etag = NCZ_StrongEtag(svc.GetEtag());
+    let conditional = StrLen(etag) > 0;
+    if conditional {
+      request.SetHeader("If-None-Match", etag);   // -> 304 if unchanged
+    }
+    this.m_call = request.Send();
+    this.WatchCall();
+    NCZoningLog(s"fetch started (conditional=\(conditional))");
+  }
+
+  private func WatchCall() -> Void {
+    if !IsDefined(this.m_listener) {
+      this.m_listener = new NCZHttpListener();
+      this.m_listener.m_fetcher = this;
+    }
+    HttpWatch.Start(this.m_gi, this.m_call, this.m_listener);
+  }
+
+  // RedFunctions.ini does not allow the request. Retrying cannot change that this session, so the
+  // session serves what LoadCache read, or reports that it has nothing.
+  private func NetworkOff(svc: ref<NCZoningService>, refusal: String) -> Void {
     if svc.IsReady() {
-      svc.SetStatusReason(NCZ_REASON_OFFLINE_SNAPSHOT());   // stale forever; nothing can revalidate it
-      NCZoningWarn(s"RedHttpClient not installed; serving \(svc.GetLocationCount()) locations from the manual snapshot (permanently stale)");
+      svc.SetStatusReason(NCZ_REASON_OFFLINE_SNAPSHOT());   // stale until requests are allowed
+      NCZoningWarn(s"web requests are off; serving \(svc.GetLocationCount()) cached locations. RedFunctions: \(refusal)");
       return;
     }
     // LoadCache already recorded why (cache_missing / cache_invalid / storage_unavailable).
-    NCZoningError(s"RedHttpClient not installed and no usable locations.json (\(svc.GetStatusReason()))");
+    NCZoningError(s"web requests are off and there is no usable \(NCZ_LocationsFile()) (\(svc.GetStatusReason())). RedFunctions: \(refusal)");
     this.ReportNoData(svc.GetStatusReason());
+  }
+
+  // Called by NCZHttpListener on the game thread once the call is done.
+  public func OnHttpDone(call: ref<HttpCall>) -> Void {
+    if call != this.m_call {
+      return;                              // a watch on a call that has already been handled
+    }
+    this.m_call = null;
+
+    // A refusal or a transport failure: no answer arrived. Error() is "" when the server answered.
+    let error = call.Error();
+    if StrLen(error) > 0 {
+      NCZoningWarn(s"fetch failed: \(error)");
+      this.ScheduleRetry();
+      return;
+    }
+    let status = call.Status();
+
+    // 304: the cached copy is current (store already loaded).
+    if status == 304 {
+      NCZoningLog("304 Not Modified - cache is current");
+      let confirm = new NCZApplyResult();
+      confirm.m_notModified = true;
+      this.ApplyResult(confirm);
+      return;
+    }
+
+    if !call.Succeeded() {
+      NCZoningWarn(s"fetch failed (status \(status))");
+      this.ScheduleRetry();
+      return;
+    }
+
+    let body = call.Text();
+    let root = JsonText.Parse(body);
+    let obj = IsDefined(root) ? root.AsMap() : null;
+    if !IsDefined(obj) {
+      NCZoningWarn(s"response body did not parse as a JSON object: \(JsonText.LastError())");
+      this.ScheduleRetry();
+      return;
+    }
+    let dataArr = obj.List("data");
+    if !IsDefined(dataArr) {
+      NCZoningWarn("response has no data array");
+      this.ScheduleRetry();
+      return;
+    }
+    let apply = new NCZApplyResult();
+    apply.m_notModified = false;
+    apply.m_locations = NCZLocation.FromJsonList(dataArr);
+    apply.m_datasetVersion = obj.Text("dataset_version", "");
+    apply.m_recencyDays = obj.Int("recently_updated_days", 0);
+    apply.m_etag = call.Header("ETag");
+    apply.m_body = body;
+    NCZoningLog(s"parsed \(ArraySize(apply.m_locations)) locations");
+    this.ApplyResult(apply);
   }
 
   // --- shared -------------------------------------------------------------------------
 
-  // Runs on the game thread (via NCZApplyResult). Safe to swap the store and touch state.
+  // Runs on the game thread. Safe to swap the store and touch state.
   public func ApplyResult(r: ref<NCZApplyResult>) -> Void {
     let svc = NCZoningService.Get();
     if !IsDefined(svc) {
@@ -266,12 +293,10 @@ public class NCZoningFetcher extends ScriptableSystem {
       // WARN, not ERROR: ApplyResult decides whether this session is actually dead, and logs the
       // ERROR only in the branch where the cache is not serving either.
       NCZoningWarn("fetch giving up after 3 retries");
-      // Bounce a DataError to the game thread (event dispatch must not run on the worker).
       let err = new NCZApplyResult();
-      err.m_fetcher = this;
       err.m_error = true;
       err.m_reason = NCZ_REASON_FETCH_FAILED();
-      GameInstance.GetDelaySystem(this.m_gi).DelayCallback(err, 0.0);
+      this.ApplyResult(err);
       return;
     }
     this.m_retries += 1;
@@ -283,10 +308,8 @@ public class NCZoningFetcher extends ScriptableSystem {
   }
 }
 
-// Carries the parsed result from the worker thread to the game thread. Call() runs on the
-// game thread, where swapping NCZoningService's store is safe.
-public class NCZApplyResult extends DelayCallback {
-  public let m_fetcher: wref<NCZoningFetcher>;
+// One fetch outcome, handed to ApplyResult.
+public class NCZApplyResult {
   public let m_notModified: Bool;                     // true for a 304 (no payload)
   public let m_error: Bool;                           // true for a give-up -> dispatch DataError
   public let m_reason: String;
@@ -295,12 +318,6 @@ public class NCZApplyResult extends DelayCallback {
   public let m_etag: String;
   public let m_body: String;                          // raw response body, for the cache write
   public let m_recencyDays: Int32;                    // envelope recently_updated_days; 0 = absent
-
-  public func Call() -> Void {
-    if IsDefined(this.m_fetcher) {
-      this.m_fetcher.ApplyResult(this);
-    }
-  }
 }
 
 // Re-arms a fetch on the game thread after a backoff delay.

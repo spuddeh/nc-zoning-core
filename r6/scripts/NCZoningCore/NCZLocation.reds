@@ -2,21 +2,19 @@
 // Mod Name: NCZoningCore
 // File: NCZLocation.reds
 // Author: Spuddeh
-// Description: NCZoning.Data DTOs - typed classes RedData.FromJson deserializes the
-//              /v1 API payload into. Field names mirror the JSON keys EXACTLY, because
-//              RedData matches keys case-sensitively with no snake_case transform.
-// Mod Version: 1.2.0
-// Credits: rayshader (RedData, RedFileSystem, RedHttpClient), psiberx (Codeware)
+// Description: NCZoning.Data DTOs - the typed classes the /v1 API payload is read into.
+//              Field names mirror the JSON keys.
+// Mod Version: 1.3.0
+// Credits: DigitalVixen (RedFunctions), psiberx (Codeware)
 // ======================================================================================
 
 module NCZoning.Data
 
-import RedData.Json.*
+import RedFunctions.Json.*
 
-// The /v1 response is parsed MANUALLY: ParseJson(body) -> GetKey("data") as JsonArray ->
-// NCZLocation.FromJsonObject() per element (explicit field reads, no reflection). The
-// envelope's dataset_version is read from the ETag response header (or GetKeyString on the
-// cached envelope).
+// The /v1 response is read BY HAND: JsonText.Parse(body) -> the envelope map -> List("data") ->
+// NCZLocation.FromJsonList(), one explicit field read per key. The envelope's dataset_version
+// is read from the envelope map.
 
 // Whether a location's mod is present in archive/pc/mod/ on this machine.
 //
@@ -92,8 +90,8 @@ public class NCZLocation {
   let coordinates: array<Float>;  // [X, Y, Z] raw CET world floats - NOT a Vector4; see Pos()
   let yaw: Float;                 // may be int / float / negative in JSON; Float binds all
   let category: String;           // location-overhaul | new-location | other
-  let tags: array<String>;        // built in FromJsonObject(); read via TagCount()/TagAt() or a local
-  let authors: array<String>;     // built in FromJsonObject(); read via AuthorCount()/AuthorAt() or a local
+  let tags: array<String>;        // built in FromJsonMap(); read via TagCount()/TagAt() or a local
+  let authors: array<String>;     // built in FromJsonMap(); read via AuthorCount()/AuthorAt() or a local
   let district: String;           // never null (Badlands is the default region)
   let subdistrict: String;        // "" when the JSON value is null / key absent
   // --- richer fields (once behind ?full=1; always present since that split was dropped) ---
@@ -211,63 +209,116 @@ public class NCZLocation {
   }
   public func Archives() -> array<String> { return this.archives; }
 
-  // Build an NCZLocation from one /v1 location element, by hand: new object plus explicit
-  // GetKey* reads, no reflection.
-  public static func FromJsonObject(item: ref<JsonObject>) -> ref<NCZLocation> {
+  // Every location element of a /v1 "data" list. A non-map element is skipped.
+  public static func FromJsonList(data: ref<JsonList>) -> array<ref<NCZLocation>> {
+    let out: array<ref<NCZLocation>>;
+    if !IsDefined(data) {
+      return out;
+    }
+    let n = data.Size();
+    let i = 0;
+    while i < n {
+      let item = data.MapAt(i);
+      if IsDefined(item) {
+        ArrayPush(out, NCZLocation.FromJsonMap(item));
+      }
+      i += 1;
+    }
+    return out;
+  }
+
+  // Build an NCZLocation from one /v1 location element, by hand: new object plus one explicit
+  // read per key, no reflection.
+  public static func FromJsonMap(item: ref<JsonMap>) -> ref<NCZLocation> {
     let loc = new NCZLocation();
     if !IsDefined(item) {
       return loc;
     }
-    loc.id = item.GetKeyString("id");
-    loc.name = item.GetKeyString("name");
-    loc.nexus_id = item.GetKeyString("nexus_id");
-    loc.yaw = Cast<Float>(item.GetKeyDouble("yaw"));
-    loc.category = item.GetKeyString("category");
-    loc.district = item.GetKeyString("district");
-    loc.subdistrict = item.GetKeyString("subdistrict");
-    loc.description = item.GetKeyString("description");
-    loc.credits = item.GetKeyString("credits");
-    loc.thumbnail_url = item.GetKeyString("thumbnail_url");
-    loc.picture_url = item.GetKeyString("picture_url");
-    loc.updated_at = item.GetKeyString("updated_at");
+    loc.id = NCZLocation.ReadText(item.Value("id"));
+    loc.name = NCZLocation.ReadText(item.Value("name"));
+    // A Nexus id, or a word such as "WIP". Read as text whichever the payload sends.
+    loc.nexus_id = NCZLocation.ReadText(item.Value("nexus_id"));
+    loc.yaw = Cast<Float>(NCZLocation.ReadNumber(item.Value("yaw")));
+    loc.category = NCZLocation.ReadText(item.Value("category"));
+    loc.district = NCZLocation.ReadText(item.Value("district"));
+    loc.subdistrict = NCZLocation.ReadText(item.Value("subdistrict"));
+    loc.description = NCZLocation.ReadText(item.Value("description"));
+    loc.credits = NCZLocation.ReadText(item.Value("credits"));
+    loc.thumbnail_url = NCZLocation.ReadText(item.Value("thumbnail_url"));
+    loc.picture_url = NCZLocation.ReadText(item.Value("picture_url"));
+    loc.updated_at = NCZLocation.ReadText(item.Value("updated_at"));
     loc.updated_at_epoch = NCZ_Iso8601ToEpoch(loc.updated_at);
     // recently_updated is NOT read from the payload. The API stopped serving it at surface 0.6.0,
-    // and it was never worth reading anyway: RecomputeRecency answers it from the clock against
-    // updated_at, which is the only version of the answer that is still true when a cached payload
-    // is read a fortnight later.
+    // and RecomputeRecency answers it from the clock against updated_at, which is the only
+    // version of the answer that is still true when a cached payload is read a fortnight later.
 
-    let coords = item.GetKey("coordinates") as JsonArray;
+    let coords = item.List("coordinates");
     if IsDefined(coords) {
-      let cn = coords.GetSize();
-      let ci: Uint32 = 0u;
+      let cn = coords.Size();
+      let ci = 0;
       while ci < cn {
-        ArrayPush(loc.coordinates, Cast<Float>(coords.GetItemDouble(ci)));
-        ci += 1u;
+        ArrayPush(loc.coordinates, Cast<Float>(NCZLocation.ReadNumber(coords.At(ci))));
+        ci += 1;
       }
     }
     loc.tags = NCZLocation.ReadStrArr(item, "tags");
     loc.authors = NCZLocation.ReadStrArr(item, "authors");
-    // Additive since API v1.5.0. An older Core build ignored this key and an older API omits
-    // it; both cases land as an empty array, which already means "cannot say".
+    // Additive since API v1.5.0. An older API omits it, which lands as an empty array and
+    // already means "cannot say".
     loc.archives = NCZLocation.ReadStrArr(item, "archives");
     return loc;
   }
 
-  private static func ReadStrArr(item: ref<JsonObject>, key: String) -> array<String> {
+  // Text, or a whole number written as text. Anything else is "".
+  private static func ReadText(v: ref<JsonValue>) -> String {
+    if !IsDefined(v) {
+      return "";
+    }
+    let kind = v.Kind();
+    if kind == NCZ_JsonKindText() {
+      return v.AsText();
+    }
+    if kind == NCZ_JsonKindInt() {
+      return s"\(v.AsInt64())";
+    }
+    return "";
+  }
+
+  // A JSON number as a Double, whether the payload wrote it whole (54) or with a fraction (92.352).
+  private static func ReadNumber(v: ref<JsonValue>) -> Double {
+    if !IsDefined(v) {
+      return 0.0d;
+    }
+    let kind = v.Kind();
+    if kind == NCZ_JsonKindInt() {
+      return Cast<Double>(v.AsInt64());
+    }
+    if kind == NCZ_JsonKindReal() {
+      return v.AsDouble();
+    }
+    return 0.0d;
+  }
+
+  private static func ReadStrArr(item: ref<JsonMap>, key: String) -> array<String> {
     let out: array<String>;
-    let arr = item.GetKey(key) as JsonArray;
+    let arr = item.List(key);
     if !IsDefined(arr) {
       return out;
     }
-    let n = arr.GetSize();
-    let i: Uint32 = 0u;
+    let n = arr.Size();
+    let i = 0;
     while i < n {
-      ArrayPush(out, arr.GetItemString(i));
-      i += 1u;
+      ArrayPush(out, NCZLocation.ReadText(arr.At(i)));
+      i += 1;
     }
     return out;
   }
 }
+
+// JsonValue.Kind() values, as RedFunctions.Json's JsonKind enum numbers them.
+public func NCZ_JsonKindInt() -> Int32 { return 2; }
+public func NCZ_JsonKindReal() -> Int32 { return 3; }
+public func NCZ_JsonKindText() -> Int32 { return 4; }
 
 // NOTE: there is no district-geometry DTO here, and there should not be one. Each NCZLocation
 // already carries its server-computed district / subdistrict, and the game resolves the

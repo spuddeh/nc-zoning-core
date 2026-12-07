@@ -32,7 +32,7 @@
 //              MAINTAINER: empty on purpose - a filled slot would override newer
 //              English wording. The path, module and class name are public API,
 //              because a translation mod REPLACES this file.
-// Mod Version: 1.2.0
+// Mod Version: 1.3.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -43,12 +43,10 @@ import Codeware.Localization.*
 public class NCZ_French extends ModLocalizationPackage {
   protected func DefineTexts() -> Void {
     // Usable data that can never refresh. Informational, not an error.
-    this.Text("NCZ.statusSnapshot",    "NC Zoning: utilisation d'un instantané local. Impossible d'actualiser sans RedHttpClient.");
     this.Text("NCZ.statusUnreadable",  "NC Zoning: {file} est illisible. Téléchargez-le à nouveau – consultez la page du mod.");
     // Fetch failed with the network layer present.
     this.Text("NCZ.statusFetchFailed", "NC Zoning: impossible de télécharger le registre des emplacements et aucune copie locale n'existe. Consultez la page du mod.");
     // No network layer and no hand-supplied file.
-    this.Text("NCZ.statusNoData",      "NC Zoning: aucune donnée de localisation. Installez RedHttpClient ou téléchargez {file} manuellement – consultez la page du mod.");
 
     // --- area names ------------------------------------------------------------------
     // ONE KEY, not thirty-six. LocalizeArea names an area from the game's own district record,

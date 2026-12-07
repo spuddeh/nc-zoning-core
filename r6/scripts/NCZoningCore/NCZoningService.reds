@@ -3,18 +3,17 @@
 // File: NCZoningService.reds
 // Author: Spuddeh
 // Description: NCZoningService - the internal ScriptableService that owns the
-//              RedFileSystem storage and the in-memory registry store. NCZoning.Api
+//              mod's storage folder and the in-memory registry store. NCZoning.Api
 //              forwards to this singleton; consumers never import NCZoning.Core.
-// Mod Version: 1.2.0
-// Credits: psiberx (Codeware), rayshader (RedHttpClient, RedData, RedFileSystem),
-//          DigitalVixen (RedFunctions)
+// Mod Version: 1.3.0
+// Credits: psiberx (Codeware), DigitalVixen (RedFunctions)
 // ======================================================================================
 
 module NCZoning.Core
 
 import NCZoning.Data.*
-import RedFileSystem.*
-import RedData.Json.*
+import RedFunctions.Storage.*
+import RedFunctions.Json.*
 import RedLogger.*
 import RedFunctions.*
 
@@ -54,8 +53,8 @@ public func NCZoningError(value: script_ref<String>) -> Void {
 }
 
 // The registry cache filename, in ONE place. It is part of the user-facing contract - players
-// download it by hand when they decline RedHttpClient - so it also appears in the README, the
-// Nexus description and the curl command.
+// download it by hand when they keep web requests off - so it also appears in the README, the
+// Nexus description and the curl command. It lives in r6\storages\NCZoningCore\.
 //
 // Renamed from `locations_full.json` before 1.0.0 shipped, while there was no installed base to
 // break; the `_full` recorded the API's old slim/full split, which no longer exists. AFTER
@@ -64,10 +63,10 @@ public func NCZ_LocationsFile() -> String { return "locations.json"; }
 
 // Values for GetStatusReason(); "" means live data. Public contract, like the event names:
 // consumers compare against these, so additive only, never rename.
-public func NCZ_REASON_OFFLINE_SNAPSHOT() -> String { return "offline_snapshot"; }   // no RedHttpClient; hand-supplied file, usable but stale forever
+public func NCZ_REASON_OFFLINE_SNAPSHOT() -> String { return "offline_snapshot"; }   // web requests off; cached or hand-supplied file, usable but stale
 public func NCZ_REASON_CACHE_MISSING() -> String { return "cache_missing"; }         // no locations.json
 public func NCZ_REASON_CACHE_INVALID() -> String { return "cache_invalid"; }         // present but empty / unparseable
-public func NCZ_REASON_STORAGE_UNAVAIL() -> String { return "storage_unavailable"; } // RedFileSystem returned a null storage
+public func NCZ_REASON_STORAGE_UNAVAIL() -> String { return "storage_unavailable"; } // ModStorage.Open returned null
 public func NCZ_REASON_FETCH_FAILED() -> String { return "fetch_failed"; }           // retries exhausted; cache may still serve
 
 // The player-facing sentence for a status reason; "" when live. Surfaced to consumers as
@@ -92,7 +91,7 @@ public func NCZStatusMessage(reason: String) -> String {
 }
 
 public class NCZoningService extends ScriptableService {
-  private let m_storage: ref<FileSystemStorage>;
+  private let m_storage: ref<ModStorage>;
   private let m_locations: array<ref<NCZLocation>>;
   private let m_ready: Bool;
   private let m_stale: Bool;
@@ -106,11 +105,13 @@ public class NCZoningService extends ScriptableService {
   // --- lifecycle ---------------------------------------------------------------
 
   private cb func OnLoad() -> Void {
-    // GetStorage is callable ONCE per session; cache the ref (a second call permanently
-    // locks the storage). Name must match [A-Za-z]{3,24}: "NCZoningCore" is valid.
-    // The fetch + Session/Ready lifecycle live in NCZoningFetcher (a ScriptableSystem, so it
-    // has GetGameInstance() for the DelaySystem bounce that a ScriptableService lacks).
-    this.m_storage = FileSystem.GetStorage("NCZoningCore");
+    // r6\storages\NCZoningCore\. The fetch + Session/Ready lifecycle live in NCZoningFetcher
+    // (a ScriptableSystem, so it has GetGameInstance() for DelaySystem, which a
+    // ScriptableService lacks).
+    this.m_storage = ModStorage.Open("NCZoningCore");
+    if !IsDefined(this.m_storage) {
+      NCZoningError(s"storage unavailable: \(ModStorage.LastError())");
+    }
     NCZoningDataEvent.RegisterNames();   // declare the public event names before anyone subscribes
   }
 
@@ -119,7 +120,7 @@ public class NCZoningService extends ScriptableService {
       .GetService(n"NCZoning.Core.NCZoningService") as NCZoningService;
   }
 
-  public func GetStorage() -> ref<FileSystemStorage> {
+  public func GetStorage() -> ref<ModStorage> {
     return this.m_storage;
   }
 
@@ -136,7 +137,7 @@ public class NCZoningService extends ScriptableService {
   // ArraySize(GetAllLocations()) which would hit the rvalue-array bug.
   public func GetLocationCount() -> Int32 { return ArraySize(this.m_locations); }
 
-  // --- offline cache (RedFileSystem) -------------------------------------------
+  // --- offline cache -----------------------------------------------------------
 
   // Offline-first: parse the cached body into the store and load the ETag. Marks the store
   // ready but STALE (cache is unverified until the network confirms via 200/304). Returns
@@ -148,80 +149,57 @@ public class NCZoningService extends ScriptableService {
       this.m_statusReason = NCZ_REASON_STORAGE_UNAVAIL();
       return false;
     }
-    if !Equals(this.m_storage.Exists(NCZ_LocationsFile()), FileSystemStatus.True) {
+    if !this.m_storage.Has(NCZ_LocationsFile()) {
       this.m_statusReason = NCZ_REASON_CACHE_MISSING();
       return false;
     }
-    let locFile = this.m_storage.GetFile(NCZ_LocationsFile());
-    if !IsDefined(locFile) {
-      this.m_statusReason = NCZ_REASON_CACHE_MISSING();
-      return false;
-    }
-    let body = locFile.ReadAsText();
+    let body = this.m_storage.ReadText(NCZ_LocationsFile());
     if StrLen(body) == 0 {
       this.m_statusReason = NCZ_REASON_CACHE_INVALID();
       return false;
     }
-    let obj = ParseJson(body) as JsonObject;
+    let root = JsonText.Parse(body);
+    let obj = IsDefined(root) ? root.AsMap() : null;
     if !IsDefined(obj) {
       this.m_statusReason = NCZ_REASON_CACHE_INVALID();
       return false;
     }
-    let dataArr = obj.GetKey("data") as JsonArray;
+    let dataArr = obj.List("data");
     if !IsDefined(dataArr) {
       this.m_statusReason = NCZ_REASON_CACHE_INVALID();
       return false;
     }
-    let locs: array<ref<NCZLocation>>;
-    let total = dataArr.GetSize();
-    let k: Uint32 = 0u;
-    while k < total {
-      let item = dataArr.GetItem(k) as JsonObject;
-      if IsDefined(item) {
-        ArrayPush(locs, NCZLocation.FromJsonObject(item));
-      }
-      k += 1u;
-    }
-    this.SetRecencyWindowDays(Cast<Int32>(obj.GetKeyInt64("recently_updated_days")));
-    this.SetStore(locs, obj.GetKeyString("dataset_version"), true);   // stale until revalidated
+    this.SetRecencyWindowDays(obj.Int("recently_updated_days", 0));
+    this.SetStore(NCZLocation.FromJsonList(dataArr), obj.Text("dataset_version", ""), true);   // stale until revalidated
 
     // Load the stored ETag (meta.json) so the next fetch can send If-None-Match.
     this.m_etag = "";
-    if Equals(this.m_storage.Exists("meta.json"), FileSystemStatus.True) {
-      let metaFile = this.m_storage.GetFile("meta.json");
-      if IsDefined(metaFile) {
-        let metaObj = metaFile.ReadAsJson() as JsonObject;
-        if IsDefined(metaObj) {
-          this.m_etag = metaObj.GetKeyString("etag");
-        }
-      }
+    let meta = this.m_storage.ReadJson("meta.json");
+    let metaObj = IsDefined(meta) ? meta.AsMap() : null;
+    if IsDefined(metaObj) {
+      this.m_etag = metaObj.Text("etag", "");
     }
     return true;
   }
 
-  // Persist a fresh (200) payload + its ETag. Called on the game thread (via the bounce).
+  // Persist a fresh (200) payload + its ETag. Called on the game thread.
   // This is a synchronous write of ~216 KB, and it lands during the load screen.
   public func WriteCache(body: String, etag: String, datasetVersion: String) -> Void {
     if !IsDefined(this.m_storage) {
       return;
     }
-    let locFile = this.m_storage.GetFile(NCZ_LocationsFile());
-    if IsDefined(locFile) {
-      locFile.WriteText(body);
+    if !this.m_storage.WriteText(NCZ_LocationsFile(), body) {
+      NCZoningWarn(s"could not write \(NCZ_LocationsFile()): \(ModStorage.LastError())");
     }
-    let meta = new JsonObject();
-    meta.SetKeyString("etag", etag);
-    meta.SetKeyString("dataset_version", datasetVersion);
-    let metaFile = this.m_storage.GetFile("meta.json");
-    if IsDefined(metaFile) {
-      metaFile.WriteJson(meta);
-    }
+    let meta = JsonMap.Make();
+    meta.PutText("etag", etag);
+    meta.PutText("dataset_version", datasetVersion);
+    this.m_storage.WriteJson("meta.json", meta);
     this.m_etag = etag;
   }
 
-  // Swap the live store. Called by NCZoningFetcher ON THE GAME THREAD (via the DelaySystem
-  // bounce) once a fetch or cache load produces new data - never from the HTTP worker
-  // thread, so the read side (Api/queries) stays race-free.
+  // Swap the live store. Called ON THE GAME THREAD once a fetch or cache load produces new
+  // data, so the read side (Api/queries) stays race-free.
   public func SetStore(locations: array<ref<NCZLocation>>, datasetVersion: String, stale: Bool) -> Void {
     this.m_locations = locations;
     this.m_datasetVersion = datasetVersion;

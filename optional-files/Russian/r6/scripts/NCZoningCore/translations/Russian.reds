@@ -32,7 +32,7 @@
 //              MAINTAINER: empty on purpose - a filled slot would override newer
 //              English wording. The path, module and class name are public API,
 //              because a translation mod REPLACES this file.
-// Mod Version: 1.2.0
+// Mod Version: 1.3.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -43,12 +43,10 @@ import Codeware.Localization.*
 public class NCZ_Russian extends ModLocalizationPackage {
   protected func DefineTexts() -> Void {
     // Usable data that can never refresh. Informational, not an error.
-    this.Text("NCZ.statusSnapshot",    "NC Zoning: использование локальной копии. Без RedHttpClient обновление невозможно.");
     this.Text("NCZ.statusUnreadable",  "NC Zoning: {file} не читается. Загрузите его заново — см. страницу мода.");
     // Fetch failed with the network layer present.
     this.Text("NCZ.statusFetchFailed", "NC Zoning: Не удалось загрузить реестр местоположений, и локальная копия отсутствует. См. страницу мода.");
     // No network layer and no hand-supplied file.
-    this.Text("NCZ.statusNoData",      "NC Zoning: Данные о местоположении отсутствуют. Установите RedHttpClient или загрузите файл {file} вручную — см. страницу модификации.");
 
     // --- area names ------------------------------------------------------------------
     // ONE KEY, not thirty-six. LocalizeArea names an area from the game's own district record,
