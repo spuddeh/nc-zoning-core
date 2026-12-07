@@ -16,9 +16,12 @@ import NCZoning.Core.*
 import NCZoning.Data.*
 
 // --- version handshake ---------------------------------------------------------
-// redscript has no dependency versioning and ModuleExists() cannot check a version, so this
-// pair is the only version contract. Version() is human-facing semver. ApiVersion()
-// increments ONLY on a breaking change - never bump it silently.
+// ModuleExists() cannot check a version, so a consumer has two contracts. At runtime,
+// Version() is human-facing semver and ApiVersion() increments ONLY on a breaking change -
+// never bump it silently. At compile time, a release that adds what a consumer needs ships a
+// version-marker module (NCZoning.Api1_2 in Api1_2.reds), which the consumer imports to
+// require that version; RedRequire, bundled with RedFunctions, then names the missing
+// version when a compile fails. Markers are never removed.
 //
 // There is no @if(FunctionExists). A consumer that calls a function added in a later core
 // fails to COMPILE against an older one, which takes every redscript mod on that machine
